@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+build/
+dist/
+*.spec
+VocabTrainer.zip
+*.log
+/words.json
+/words_backup_*.json
+/profile.json
+/settings.json
+/review_log.json
