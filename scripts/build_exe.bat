@@ -10,7 +10,7 @@ echo === Installing tools ===
 if errorlevel 1 goto fail
 
 echo === Building the app (this takes a few minutes) ===
-%PY% -m PyInstaller --noconfirm --clean --noconsole --onedir --name VocabTrainer --icon assets/vocab.ico --add-data "assets;assets" --collect-all winotify main.py
+%PY% -m PyInstaller --noconfirm --clean --noconsole --onedir --name VocabTrainer --icon assets/vocab.ico --add-data "assets;assets" --add-data "web;web" --collect-all winotify main.py
 if errorlevel 1 goto fail
 
 copy /Y README.md dist\VocabTrainer\README.md >nul

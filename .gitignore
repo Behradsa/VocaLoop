@@ -12,6 +12,6 @@ VocabTrainer.zip
 /profile.json
 /settings.json
 /review_log.json
-/.gui_alive
+/.web_alive
 /vocab.sqlite3*
 /backups/

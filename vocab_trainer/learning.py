@@ -1,4 +1,4 @@
-"""Scheduling and quiz construction independent of the desktop interface."""
+"""Scheduling and quiz construction independent of the browser interface."""
 import random
 import re
 from datetime import date, timedelta

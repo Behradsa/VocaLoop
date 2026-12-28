@@ -33,8 +33,8 @@ def run():
         from vocab_trainer import shortcut
         shortcut.remove()
     else:
-        from vocab_trainer.gui import App
-        App().mainloop()
+        from vocab_trainer.server import run_server
+        run_server(args)
 
 
 if __name__ == "__main__":

@@ -11,7 +11,7 @@ from .learning import due_words
 from .storage import Store
 
 LOG_FILE = DATA_DIR / "notify.log"  # اگه نوتیف نیومد، علتش اینجا نوشته می‌شه
-ALIVE_FILE = DATA_DIR / ".gui_alive"  # برنامه‌ی گرافیکی هر چند ثانیه این فایل را به‌روز می‌کند
+ALIVE_FILE = DATA_DIR / ".web_alive"  # برنامه‌ی گرافیکی هر چند ثانیه این فایل را به‌روز می‌کند
 
 # ---------- تنظیمات ----------
 START_DELAY = 5          # ثانیه صبر بعد از لاگین، قبل از اولین نوتیف
@@ -38,31 +38,31 @@ def fix_std_streams():
             setattr(sys, name, open(os.devnull, mode))
 
 
-def gui_command():
-    return command_parts()
+def web_command():
+    return command_parts(["--review"])
 
 
-def gui_is_open():
+def web_is_open():
     """اگه پنجره‌ی آزمون باز باشه، فایل نشانه تازه به‌روز شده."""
     try:
-        return time.time() - ALIVE_FILE.stat().st_mtime < 6
+        return time.time() - ALIVE_FILE.stat().st_mtime < 30
     except OSError:
         return False
 
 
-def open_gui():
-    subprocess.Popen(gui_command(), cwd=str(APP_DIR),
+def open_web():
+    subprocess.Popen(web_command(), cwd=str(APP_DIR),
                      start_new_session=not IS_WIN)
 
 
-def wait_for_gui(seconds):
+def wait_for_web(seconds):
     """تا seconds ثانیه منتظر می‌ماند؛ اگه پنجره باز شد زودتر True برمی‌گرداند."""
     end = time.time() + seconds
     while time.time() < end:
-        if gui_is_open():
+        if web_is_open():
             return True
         time.sleep(0.5)
-    return gui_is_open()
+    return web_is_open()
 
 
 def messages(count, attempt):
@@ -82,7 +82,7 @@ def launch_target():
     if FROZEN:
         return sys.executable
     bat = DATA_DIR / "start_quiz.bat"
-    cmd = " ".join(f'"{p}"' for p in gui_command())
+    cmd = " ".join(f'"{p}"' for p in web_command())
     bat.write_text(f'@echo off\nstart "" {cmd}\n', encoding="utf-8")
     return str(bat)
 
@@ -100,52 +100,7 @@ def notify_windows(count, attempt, wait=True):
         pass
     toast.add_actions(label="شروع آزمون", launch=launch_target())
     toast.show()
-    return wait_for_gui(RETRY_GAP) if wait else False
-
-
-# ------------- پنجره‌ی جایگزین (اگه نوتیف ویندوز کار نکرد) -------------
-def notify_popup(count, attempt):
-    """یک پنجره‌ی کوچک همیشه-روی-صفحه؛ مطمئن‌ترین راه وقتی سیستم نوتیف را نشان نمی‌دهد."""
-    import tkinter as tk
-
-    title, msg = messages(count, attempt)
-    state = {"open": False}
-    root = tk.Tk()
-    root.title("Vocab Trainer")
-    root.attributes("-topmost", True)
-    root.resizable(False, False)
-    root.configure(bg="#1e1b4b", padx=18, pady=14)
-    tk.Label(root, text=title, bg="#1e1b4b", fg="white",
-             font=("Segoe UI", 13, "bold")).pack(anchor="e")
-    tk.Label(root, text=msg, bg="#1e1b4b", fg="#c7d2fe", wraplength=300,
-             justify="right", font=("Segoe UI", 10)).pack(anchor="e", pady=(6, 12))
-
-    def start():
-        state["open"] = True
-        open_gui()
-        root.destroy()
-
-    row = tk.Frame(root, bg="#1e1b4b")
-    row.pack()
-    tk.Button(row, text="شروع آزمون", command=start, bg="#6366f1", fg="white",
-              relief="flat", padx=14, pady=5, font=("Segoe UI", 10, "bold")).pack(
-        side="left", padx=4)
-    tk.Button(row, text="بعداً", command=root.destroy, bg="#334155", fg="white",
-              relief="flat", padx=14, pady=5, font=("Segoe UI", 10)).pack(side="left", padx=4)
-    root.update_idletasks()
-    w, h = root.winfo_reqwidth(), root.winfo_reqheight()
-    root.geometry(f"+{root.winfo_screenwidth() - w - 24}+{root.winfo_screenheight() - h - 70}")
-
-    end = time.time() + RETRY_GAP
-
-    def tick():
-        if gui_is_open() or time.time() > end:
-            root.destroy()
-        else:
-            root.after(500, tick)
-    root.after(500, tick)
-    root.mainloop()
-    return state["open"] or gui_is_open()
+    return wait_for_web(RETRY_GAP) if wait else False
 
 
 # ---------------- لینوکس ----------------
@@ -162,21 +117,21 @@ def notify_linux(count, attempt):
         proc = subprocess.Popen(with_action, stdout=subprocess.PIPE,
                                 stderr=subprocess.DEVNULL, text=True)
     except FileNotFoundError:  # notify-send نصب نیست
-        return wait_for_gui(RETRY_GAP)
+        return wait_for_web(RETRY_GAP)
 
     time.sleep(0.4)
     if proc.poll() not in (None, 0):  # نسخه‌ی قدیمی libnotify که -A ندارد
         subprocess.run(base + [title, msg], stderr=subprocess.DEVNULL)
-        return wait_for_gui(RETRY_GAP)
+        return wait_for_web(RETRY_GAP)
 
     deadline = time.time() + RETRY_GAP
     while time.time() < deadline:
         if proc.poll() is not None:
             if proc.stdout.read().strip() == "start":  # کاربر دکمه را زد
-                open_gui()
+                open_web()
                 return True
-            return wait_for_gui(max(0.0, deadline - time.time()))  # نوتیف بسته شد
-        if gui_is_open():
+            return wait_for_web(max(0.0, deadline - time.time()))  # نوتیف بسته شد
+        if web_is_open():
             proc.terminate()
             return True
         time.sleep(0.5)
@@ -187,11 +142,7 @@ def notify_linux(count, attempt):
 def notify(count, attempt):
     if not IS_WIN:
         return notify_linux(count, attempt)
-    try:
-        return notify_windows(count, attempt)
-    except Exception:
-        log("نوتیف ویندوز خطا داد، پنجره‌ی جایگزین نمایش داده می‌شود:\n" + traceback.format_exc())
-        return notify_popup(count, attempt)
+    return notify_windows(count, attempt)
 
 
 def send_test():
@@ -217,11 +168,11 @@ def run(delay=False):
     if delay:
         time.sleep(START_DELAY)  # صبر کوتاه تا دسکتاپ بالا بیاد
 
-    if gui_is_open():
+    if web_is_open():
         return
     count = len(due_words(Store().words()))
-    log(f"لغت‌های سررسید: {count}، برنامه باز است: {gui_is_open()}")
-    if not count or gui_is_open():  # لغتی برای مرور نیست یا برنامه از قبل بازه
+    log(f"لغت‌های سررسید: {count}، برنامه باز است: {web_is_open()}")
+    if not count or web_is_open():  # لغتی برای مرور نیست یا برنامه از قبل بازه
         return
 
     for attempt in range(1, MAX_NOTIFICATIONS + 1):
@@ -229,14 +180,14 @@ def run(delay=False):
             opened = notify(count, attempt)
         except Exception:
             log("خطا در نوتیف:\n" + traceback.format_exc())
-            opened = wait_for_gui(RETRY_GAP)
+            opened = wait_for_web(RETRY_GAP)
         log(f"نوتیف {attempt}: کاربر آزمون را باز کرد = {opened}")
         if opened:  # کاربر آزمون را باز کرد؛ دیگر مزاحم نشو
             return
 
     if FORCE_OPEN:
         log("باز کردن خودکار آزمون")
-        open_gui()
+        open_web()
 
 
 if __name__ == "__main__":
