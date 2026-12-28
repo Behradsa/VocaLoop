@@ -7,7 +7,8 @@ from datetime import datetime
 
 from vocab_trainer.autostart import command_parts
 from vocab_trainer.paths import APP_DIR, DATA_DIR, FROZEN, IS_WIN, RESOURCE_DIR
-from vocab_trainer.vocab import due_words, load_words
+from .learning import due_words
+from .storage import Store
 
 LOG_FILE = DATA_DIR / "notify.log"  # اگه نوتیف نیومد، علتش اینجا نوشته می‌شه
 ALIVE_FILE = DATA_DIR / ".gui_alive"  # برنامه‌ی گرافیکی هر چند ثانیه این فایل را به‌روز می‌کند
@@ -216,7 +217,9 @@ def run(delay=False):
     if delay:
         time.sleep(START_DELAY)  # صبر کوتاه تا دسکتاپ بالا بیاد
 
-    count = len(due_words(load_words()))
+    if gui_is_open():
+        return
+    count = len(due_words(Store().words()))
     log(f"لغت‌های سررسید: {count}، برنامه باز است: {gui_is_open()}")
     if not count or gui_is_open():  # لغتی برای مرور نیست یا برنامه از قبل بازه
         return

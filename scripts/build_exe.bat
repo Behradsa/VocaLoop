@@ -13,7 +13,7 @@ echo === Building the app (this takes a few minutes) ===
 %PY% -m PyInstaller --noconfirm --clean --noconsole --onedir --name VocabTrainer --icon assets/vocab.ico --add-data "assets;assets" --collect-all winotify main.py
 if errorlevel 1 goto fail
 
-copy /Y README.txt dist\VocabTrainer\README.txt >nul
+copy /Y README.md dist\VocabTrainer\README.md >nul
 powershell -NoProfile -Command "Compress-Archive -Path 'dist\VocabTrainer' -DestinationPath 'VocabTrainer.zip' -Force"
 
 echo.

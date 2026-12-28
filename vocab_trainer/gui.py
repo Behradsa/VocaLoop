@@ -1,9 +1,8 @@
-import csv
-import json
 import os
 import random
 import re
 import shutil
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -13,30 +12,28 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
-# از همان توابع و فایل words.json برنامه‌ی قبلی استفاده می‌کنیم
-from vocab_trainer import autostart
-from vocab_trainer import shortcut
-from vocab_trainer.paths import DATA_DIR, IS_WIN, RESOURCE_DIR
-from vocab_trainer.vocab import DATA_FILE, INTERVALS, due_words, load_words, save_words
+from . import autostart, dictionary, shortcut
+from .paths import DATA_DIR, IS_WIN, RESOURCE_DIR
+from .learning import INTERVALS, due_words, forecast
+from .review_ui import ReviewPages
+from .library_ui import LibraryPages
+from .storage import Store
 
 HERE = DATA_DIR
-SETTINGS_FILE = HERE / "settings.json"
-LOG_FILE = HERE / "review_log.json"
-PROFILE_FILE = HERE / "profile.json"
 ALIVE_FILE = HERE / ".gui_alive"  # نشانه‌ی باز بودن برنامه برای نوتیف
 DEFAULTS = {"theme": "light", "mode": "smart", "limit": 0, "speak": False,
             "goal": 10, "sound": True, "rtl_fix": sys.platform.startswith("linux")}
 UI = "Segoe UI" if IS_WIN else "DejaVu Sans"
 
-LIGHT = dict(bg="#f4f6fb", card="#ffffff", fg="#1f2937", muted="#6b7280",
-             accent="#4f46e5", accent_fg="#ffffff", good="#16a34a",
-             bad="#dc2626", side="#1e1b4b", side_fg="#c7d2fe", border="#e5e7eb")
+LIGHT = dict(bg="#f1f5f9", card="#ffffff", fg="#1f2937", muted="#6b7280",
+             accent="#0f766e", accent_fg="#ffffff", good="#16a34a",
+             bad="#dc2626", side="#102b37", side_fg="#c1dfdf", border="#e5e7eb")
 DARK = dict(bg="#0f172a", card="#1e293b", fg="#f1f5f9", muted="#94a3b8",
-            accent="#818cf8", accent_fg="#0f172a", good="#4ade80",
+            accent="#5eead4", accent_fg="#0f172a", good="#4ade80",
             bad="#f87171", side="#020617", side_fg="#94a3b8", border="#334155")
 THEMES = {"light": LIGHT, "dark": DARK}
 
-NAV = [("home", "🏠  خانه"), ("review", "🧠  مرور"), ("add", "➕  افزودن لغت"),
+NAV = [("home", "🏠  خانه"), ("review", "🧠  مرور"), ("practice", "🎯  تمرین"), ("add", "➕  افزودن لغت"),
        ("words", "📚  لغت‌ها"), ("stats", "📊  آمار"),
        ("achievements", "🏆  دستاوردها"), ("settings", "⚙️  تنظیمات")]
 
@@ -65,31 +62,7 @@ BADGES = [
      lambda a: a.profile.get("goal_hits", 0) > 0),
 ]
 
-STARTER = [
-    ("apple", "سیب", "I eat an apple every day."),
-    ("friend", "دوست", "She is my best friend."),
-    ("happy", "خوشحال", "I am happy to see you."),
-    ("beautiful", "زیبا", "What a beautiful day!"),
-    ("journey", "سفر", "Life is a long journey."),
-    ("knowledge", "دانش", "Knowledge is power."),
-    ("challenge", "چالش", "This is a big challenge for me."),
-    ("improve", "بهتر کردن", "I want to improve my English."),
-    ("remember", "به خاطر سپردن", "I can't remember his name."),
-    ("opportunity", "فرصت", "This is a great opportunity."),
-    ("curious", "کنجکاو", "Children are naturally curious."),
-    ("achieve", "به دست آوردن", "You can achieve your goals."),
-]
-
-
-def load_json(path, default):
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except Exception:
-        return default
-
-
-def save_json(path, data):
-    path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+STARTER = [(key, data[0], data[1]) for key, data in dictionary.STARTER_DATA.items()]
 
 
 # Tk روی لینوکس ترتیب راست‌به‌چپ را رعایت نمی‌کند. با arabic-reshaper و python-bidi متن‌های
@@ -102,8 +75,7 @@ except ImportError:
 
 _ARABIC = re.compile("[\u0600-\u06FF\u0750-\u077F]")
 _PRESENTATION = re.compile("[\uFB50-\uFDFF\uFE70-\uFEFF]")
-RTL_FIX = bool(load_json(SETTINGS_FILE, {}).get(
-    "rtl_fix", DEFAULTS["rtl_fix"])) and arabic_reshaper is not None
+RTL_FIX = False
 
 
 def fa(text):
@@ -143,8 +115,7 @@ def _install_rtl_patch():
     simpledialog.askstring = wrap(simpledialog.askstring)
 
 
-if RTL_FIX:
-    _install_rtl_patch()
+_patched = False
 
 
 def speak(text):
@@ -162,20 +133,25 @@ def speak(text):
                 threading.Thread(target=run_linux, daemon=True).start()
                 return
         return
-    safe = text.replace("'", "''")
     cmd = ["powershell", "-NoProfile", "-Command",
            "Add-Type -AssemblyName System.Speech; "
-           f"(New-Object System.Speech.Synthesis.SpeechSynthesizer).Speak('{safe}')"]
+           "(New-Object System.Speech.Synthesis.SpeechSynthesizer).Speak($env:VOCAB_SPEECH)"]
 
     def run():
         try:
-            subprocess.run(cmd, creationflags=0x08000000, timeout=30)
+            subprocess.run(cmd, creationflags=0x08000000, timeout=30,
+                           env={**os.environ, "VOCAB_SPEECH": text})
         except Exception:
             pass
     threading.Thread(target=run, daemon=True).start()
 
 
-class App(tk.Tk):
+class App(ReviewPages, LibraryPages, tk.Tk):
+    format_fa = staticmethod(fa)
+
+    def pronounce(self, text):
+        speak(text)
+
     def __init__(self):
         super().__init__(className="VocabTrainer")
         self.title("Vocab Trainer")
@@ -195,13 +171,36 @@ class App(tk.Tk):
         except Exception:
             pass
         self.pick_font()
-        self.geometry("920x720")
+        self.ui_font = UI
+        self.geometry(f"{min(1040, self.winfo_screenwidth())}x{min(760, self.winfo_screenheight() - 80)}")
         self.minsize(780, 560)
-        self.words = load_words()
-        self.cfg = {**DEFAULTS, **load_json(SETTINGS_FILE, {})}
-        self.log = load_json(LOG_FILE, {})
+        global RTL_FIX, _patched
+        try:
+            self.store = Store()
+        except (ValueError, KeyError, TypeError, AttributeError, OSError, sqlite3.Error) as exc:
+            self.withdraw()
+            messagebox.showerror("خطای بارگذاری", f"خواندن اطلاعات ممکن نشد. فایل‌های قبلی تغییری نکرده‌اند.\n{HERE}\n{exc}",
+                                 parent=self)
+            self.destroy()
+            raise
+        try:
+            self.store.backup(daily=True)
+        except (OSError, sqlite3.Error) as exc:
+            messagebox.showwarning("خطای پشتیبان‌گیری", str(exc), parent=self)
+        self.words = self.store.words()
+        settings = self.store.get("settings")
+        self.cfg = {**DEFAULTS, **(settings or {})}
+        RTL_FIX = bool(self.cfg["rtl_fix"] and arabic_reshaper)
+        self.rtl_fix = RTL_FIX
+        if RTL_FIX and not _patched:
+            _install_rtl_patch()
+            _patched = True
+        self.log = self.store.get("review_log", {})
         self.profile = {"name": "", "xp": 0, "badges": {}, "best_streak": 0,
-                        "perfect": 0, "goal_hits": 0, **load_json(PROFILE_FILE, {})}
+                        "perfect": 0, "goal_hits": 0, **self.store.get("profile", {})}
+        self.timer = None
+        self.deadline = None
+        self.retries = set()
         self.session_xp = self.last_gain = 0
         self.finished = False
         self.toast_queue, self.toast_active = [], False
@@ -223,7 +222,7 @@ class App(tk.Tk):
         self.lift()
         self.attributes("-topmost", True)
         self.after(800, lambda: self.attributes("-topmost", False))
-        if not SETTINGS_FILE.exists():
+        if settings is None:
             self.after(900, self.first_run)  # اولین اجرا: پرسیدن درباره‌ی یادآوری خودکار
 
     def pick_font(self):
@@ -276,7 +275,7 @@ class App(tk.Tk):
         self.configure(bg=t["bg"])
         self.setup_style()
         side = tk.Frame(self, bg=t["side"], width=200)
-        side.pack(side="left", fill="y")
+        side.pack(side="right", fill="y")
         side.pack_propagate(False)
         tk.Label(side, text="📘 Vocab", bg=t["side"], fg="white",
                  font=(UI, 18, "bold")).pack(pady=(26, 22), padx=18, anchor="w")
@@ -285,27 +284,75 @@ class App(tk.Tk):
             b = tk.Button(side, text=label, anchor="e", relief="flat", bd=0,
                           font=(UI, 12), bg=t["side"], fg=t["side_fg"],
                           activebackground=t["accent"], activeforeground="white",
-                          padx=20, pady=12, cursor="hand2", takefocus=0,
+                          padx=16, pady=9, cursor="hand2", takefocus=0,
                           command=lambda k=key: self.show(k))
             b.pack(fill="x")
             self.nav[key] = b
-        self.main = tk.Frame(self, bg=t["bg"])
-        self.main.pack(side="left", fill="both", expand=True, padx=26, pady=22)
+        self.viewport = tk.Frame(self, bg=t["bg"])
+        self.viewport.pack(fill="both", expand=True, padx=18, pady=16)
+        self.bind("<MouseWheel>", self.scroll_page)
+
+    def scroll_page(self, event):
+        if self.canvas and event.widget.winfo_toplevel() == self and not isinstance(
+                event.widget, (tk.Text, ttk.Combobox)):
+            if self.main.winfo_reqheight() > self.canvas.winfo_height():
+                self.canvas.yview_scroll(-1 if event.delta > 0 else 1, "units")
 
     def show(self, page):
+        if self.deadline and page != "review":
+            self.end_session()
         self.current_page = page
         t = self.t
-        for c in self.main.winfo_children():
+        for c in self.viewport.winfo_children():
             c.destroy()
+        self.canvas = None
+        if page in ("review", "words"):
+            self.main = tk.Frame(self.viewport, bg=t["bg"])
+            self.main.pack(fill="both", expand=True)
+        else:
+            cv = self.canvas = tk.Canvas(self.viewport, bg=t["bg"], highlightthickness=0)
+            scrollbar = ttk.Scrollbar(self.viewport, command=cv.yview)
+            scrollbar.pack(side="right", fill="y")
+            cv.configure(yscrollcommand=scrollbar.set)
+            cv.pack(fill="both", expand=True)
+            self.main = tk.Frame(cv, bg=t["bg"])
+            window = cv.create_window(0, 0, window=self.main, anchor="nw")
+
+            def resize(event):
+                height = self.main.winfo_reqheight()
+                cv.itemconfigure(window, width=cv.winfo_width())
+                cv.configure(scrollregion=(0, 0, cv.winfo_width(), height))
+
+            cv.bind("<Configure>", resize)
+            self.main.bind("<Configure>", resize)
         for k, b in self.nav.items():
             on = k == page
             b.config(bg=t["accent"] if on else t["side"],
-                     fg="white" if on else t["side_fg"])
+                     fg=t["accent_fg"] if on else t["side_fg"])
         getattr(self, "page_" + page)()
         if page == "review":
             self.render_review()
 
     # ---------------- ابزارهای ظاهری ----------------
+    def pair_panels(self, container, first, second):
+        container.columnconfigure((0, 1), weight=1, uniform="columns")
+        container.rowconfigure(0, weight=1)
+        stacked = None
+
+        def arrange(event):
+            nonlocal stacked
+            if stacked == (event.width < 720):
+                return
+            stacked = event.width < 720
+            first.grid(row=0, column=0 if stacked else 1, columnspan=2 if stacked else 1,
+                       sticky="nsew", padx=4, pady=4)
+            second.grid(row=int(stacked), column=0, columnspan=2 if stacked else 1,
+                        sticky="nsew", padx=4, pady=4)
+
+        first.grid(row=0, column=1, sticky="nsew")
+        second.grid(row=0, column=0, sticky="nsew")
+        container.bind("<Configure>", arrange)
+
     def card(self, parent):
         t = self.t
         return tk.Frame(parent, bg=t["card"], highlightbackground=t["border"],
@@ -333,233 +380,9 @@ class App(tk.Tk):
                         highlightthickness=1, highlightbackground=t["border"],
                         highlightcolor=t["accent"], **kw)
 
-    # ---------------- صفحه‌ی مرور ----------------
-    def page_review(self):
-        t, m = self.t, self.main
-        head = tk.Frame(m, bg=t["bg"])
-        head.pack(fill="x")
-        tk.Label(head, text="مرور لغات", font=(UI, 22, "bold"), bg=t["bg"],
-                 fg=t["fg"]).pack(side="right")
-        self.lbl_counts = tk.Label(head, bg=t["bg"], fg=t["muted"], font=(UI, 10))
-        self.lbl_counts.pack(side="left")
-        self.lbl_xp = tk.Label(head, bg=t["bg"], fg=t["accent"], font=(UI, 11, "bold"))
-        self.lbl_xp.pack(side="left", padx=(0, 16))
-        self.prog = ttk.Progressbar(m, style="Acc.Horizontal.TProgressbar",
-                                    mode="determinate")
-        self.prog.pack(fill="x", pady=(14, 0))
-
-        card = self.card(m)
-        card.pack(fill="both", expand=True, pady=16)
-        # بوم پشت کارت برای انیمیشن جشن (کنفتی)
-        self.cv = tk.Canvas(card, bg=t["card"], highlightthickness=0)
-        self.cv.place(x=0, y=0, relwidth=1, relheight=1)
-        top = tk.Frame(card, bg=t["card"])
-        top.pack(fill="x", padx=18, pady=(14, 0))
-        self.lbl_tag = tk.Label(top, bg=t["card"], fg=t["muted"], font=(UI, 11))
-        self.lbl_tag.pack(side="right")
-        tk.Button(top, text="🔊", command=self.say, relief="flat", bd=0,
-                  bg=t["card"], fg=t["fg"], font=(UI, 14), cursor="hand2",
-                  takefocus=0, activebackground=t["card"]).pack(side="left")
-        self.lbl_prompt = tk.Label(card, bg=t["card"], fg=t["fg"],
-                                   font=(UI, 34, "bold"), wraplength=560)
-        self.lbl_prompt.pack(pady=(36, 6))
-        self.lbl_example = tk.Label(card, bg=t["card"], fg=t["muted"],
-                                    font=(UI, 11, "italic"), wraplength=560)
-        self.lbl_example.pack()
-        self.lbl_answer = tk.Label(card, bg=t["card"], fg=t["accent"],
-                                   font=(UI, 24), wraplength=560)
-        self.lbl_answer.pack(pady=(14, 4))
-        self.lbl_msg = tk.Label(card, bg=t["card"], fg=t["fg"], font=(UI, 14, "bold"))
-        self.lbl_msg.pack(pady=4)
-        self.entry = self.entry_widget(card, justify="center", size=16, width=26)
-        self.entry.bind("<Return>", self.check)
-        self.act = tk.Frame(card, bg=t["card"])
-        self.act.pack(side="bottom", pady=(10, 26))
-
-    def hint_text(self):
-        if not self.hints:
-            return ""
-        w, n = self.current, self.hints
-        if self.kind == "type":
-            return w["en"][:n] + "  " + " ".join("_" for _ in w["en"][n:])
-        return w["fa"][:n] + " …"
-
-    def render_review(self):
-        if self.current_page != "review":
-            return
-        t, w, st = self.t, self.current, self.stage
-        for c in self.act.winfo_children():
-            c.destroy()
-        self.entry.pack_forget()
-        self.lbl_example.config(text="")
-        self.lbl_answer.config(text="")
-        self.lbl_msg.config(text="")
-        self.prog.config(maximum=max(self.session_size, 1), value=self.total)
-        self.lbl_counts.config(
-            text=f"کل لغات: {len(self.words)}   |   سررسید: {len(due_words(self.words))}")
-        self.lbl_xp.config(text=f"⭐ +{self.session_xp} XP")
-
-        def B(text, cmd, kind="primary"):
-            self.button(self.act, text, cmd, kind).pack(side="left", padx=6)
-
-        if st == "idle":
-            self.lbl_tag.config(text="")
-            if self.total:
-                pct = round(100 * self.correct / self.total)
-                self.lbl_prompt.config(text=self.session_title(pct))
-                self.lbl_answer.config(
-                    text=f"{self.correct} از {self.total} درست  ({pct}%)")
-                self.lbl_msg.config(text=f"⭐ {self.session_xp} XP گرفتی", fg=t["accent"])
-            else:
-                self.lbl_prompt.config(text="لغتی برای مرور نیست 🎉")
-                self.lbl_answer.config(text="لغت جدید اضافه کن یا تمرین آزاد بزن")
-            B("شروع مرور", self.start_review)
-            B("تمرین آزاد", lambda: self.start_review(practice=True), "ghost")
-            B("🏠 خانه", lambda: self.show("home"), "ghost")
-            return
-
-        typed = self.kind == "type"
-        tag = "فارسی ← انگلیسی (بنویس)" if typed else "انگلیسی ← فارسی"
-        if self.practice:
-            tag = "تمرین آزاد  •  " + tag
-        self.lbl_tag.config(text=tag)
-        if typed:
-            self.lbl_prompt.config(text=w["fa"])
-        else:
-            self.lbl_prompt.config(text=w["en"])
-            self.lbl_example.config(text=w.get("example", ""))
-
-        if st == "front":
-            self.lbl_answer.config(text=self.hint_text())
-            B("نمایش معنی  (Space)", self.reveal)
-            B("💡 راهنما", self.hint, "ghost")
-        elif st == "back":
-            self.lbl_answer.config(text=w["fa"])
-            B("❌ بلد نبودم [1]", lambda: self.grade(False), "bad")
-            B("✅ بلد بودم [2]", lambda: self.grade(True), "good")
-        elif st == "typing":
-            self.lbl_answer.config(text=self.hint_text())
-            self.entry.pack(before=self.lbl_msg, pady=8, ipady=6)
-            self.entry.focus_set()
-            B("بررسی", self.check)
-            B("💡 راهنما", self.hint, "ghost")
-            B("نمی‌دونم", self.give_up, "ghost")
-        elif st == "typed":
-            ok = self.last_ok
-            self.lbl_msg.config(text=f"✅ درسته   ⭐ +{self.last_gain}" if ok
-                                else f"❌ جواب درست: {w['en']}",
-                                fg=t["good"] if ok else t["bad"])
-            if typed:
-                self.lbl_example.config(text=w.get("example", ""))
-            B("بعدی  (Enter)", self.next_card)
-
-    # --- منطق مرور ---
-    def start_review(self, practice=False):
-        pool = list(self.words) if practice else due_words(self.words)
-        random.shuffle(pool)
-        if self.cfg["limit"]:
-            pool = pool[:self.cfg["limit"]]
-        self.queue, self.practice = pool, practice
-        self.session_size, self.correct, self.total = len(pool), 0, 0
-        self.session_xp, self.finished = 0, False
-        self.stage = "idle"
-        self.show("review")
-        self.next_card()
-
-    def next_card(self):
-        if not self.queue:
-            self.stage = "idle"
-            if self.total and not self.finished:
-                self.finished = True
-                self.on_finish()
-            self.render_review()
-            if self.finished and self.total and self.correct / self.total >= 0.7:
-                self.after(150, self.confetti)
-            return
-        self.current = self.queue.pop()
-        self.hints = 0
-        if hasattr(self, "entry") and self.entry.winfo_exists():
-            self.entry.delete(0, "end")
-        mode = self.cfg["mode"]
-        typed = mode == "type" or (mode == "smart" and self.current["level"] >= 2)
-        self.kind = "type" if typed else "recall"
-        self.stage = "typing" if typed else "front"
-        self.render_review()
-        if not typed and self.cfg["speak"]:
-            speak(self.current["en"])
-
-    def reveal(self):
-        self.stage = "back"
-        self.render_review()
-
-    def hint(self):
-        if self.stage not in ("front", "typing"):
-            return
-        s = self.current["en"] if self.kind == "type" else self.current["fa"]
-        self.hints = min(self.hints + 1, max(len(s) - 1, 1))
-        self.render_review()
-
-    def check(self, _e=None):
-        if self.stage != "typing":
-            return
-        ok = self.entry.get().strip().lower() == self.current["en"].lower()
-        self.finish_typed(ok)
-
-    def give_up(self):
-        if self.stage == "typing":
-            self.finish_typed(False)
-
-    def finish_typed(self, ok):
-        self.last_ok = ok
-        self.apply(ok)
-        self.stage = "typed"
-        self.focus_set()
-        self.render_review()
-        if self.cfg["speak"]:
-            speak(self.current["en"])
-
-    def grade(self, ok):
-        self.apply(ok)
-        self.next_card()
-
-    def apply(self, ok):
-        w = self.current
-        self.total += 1
-        self.correct += 1 if ok else 0
-        rec = self.log.setdefault(date.today().isoformat(), [0, 0])
-        before = rec[1]
-        rec[1] += 1
-        rec[0] += 1 if ok else 0
-        save_json(LOG_FILE, self.log)
-
-        # امتیاز (XP): تایپی بیشتر، با راهنما کمتر، تمرین آزاد نصف
-        gain = (15 if self.kind == "type" else 10) if ok else 2
-        if ok and self.hints:
-            gain = 5
-        if self.practice:
-            gain = max(1, gain // 2)
-        self.last_gain = gain
-        self.add_xp(gain)
-        self.sound("ok" if ok else "bad")
-        goal = int(self.cfg["goal"])
-        if before < goal <= rec[1]:
-            self.profile["goal_hits"] = self.profile.get("goal_hits", 0) + 1
-            self.toast(f"🎯 هدف امروز ({goal} مرور) کامل شد! آفرین", "good")
-        self.check_badges()
-        if self.practice:  # تمرین آزاد برنامه‌ی مرور را عوض نمی‌کند
-            return
-        if ok:
-            if not self.hints:  # با راهنما، سطح بالا نمی‌رود
-                w["level"] = min(w["level"] + 1, len(INTERVALS) - 1)
-        else:
-            w["level"] = 0
-        days = INTERVALS[w["level"]]
-        w["next_review"] = (date.today() + timedelta(days=days)).isoformat()
-        save_words(self.words)
-
     # ---------------- امتیاز، نشان‌ها، جلوه‌ها ----------------
     def save_profile(self):
-        save_json(PROFILE_FILE, self.profile)
+        self.store.put("profile", self.profile)
 
     def level_info(self):
         xp = self.profile["xp"]
@@ -570,7 +393,7 @@ class App(tk.Tk):
         title = TITLES[min(lvl - 1, len(TITLES) - 1)]
         return lvl, title, (xp - base) / (nxt - base), nxt - xp
 
-    def add_xp(self, n):
+    def add_xp(self, n, save=True):
         old = self.level_info()[0]
         self.profile["xp"] += n
         self.session_xp += n
@@ -578,12 +401,13 @@ class App(tk.Tk):
         if new > old:
             self.toast(f"⭐ سطح {new}: {title}! ارتقا پیدا کردی", "good")
             self.sound("badge")
-        self.save_profile()
+        if save:
+            self.save_profile()
 
     def total_reviews(self):
         return sum(v[1] for v in self.log.values())
 
-    def check_badges(self):
+    def check_badges(self, save=True):
         self.profile["best_streak"] = max(self.profile.get("best_streak", 0),
                                           self.streak())
         new = []
@@ -595,7 +419,8 @@ class App(tk.Tk):
             self.toast("🏆 نشان جدید: " + n)
         if new:
             self.sound("badge")
-        self.save_profile()
+        if save:
+            self.save_profile()
 
     def on_finish(self):
         if not self.practice and self.total >= 5:
@@ -708,25 +533,6 @@ class App(tk.Tk):
                 pass
         step()
 
-    def say(self):
-        if self.current:
-            speak(self.current["en"])
-
-    def on_key(self, e):
-        if self.current_page != "review":
-            return
-        if e.widget is getattr(self, "entry", None):
-            return
-        k, st = e.keysym, self.stage
-        if st == "front" and k in ("space", "Return"):
-            self.reveal()
-        elif st == "back" and e.char in ("1", "۱"):
-            self.grade(False)
-        elif st == "back" and e.char in ("2", "۲"):
-            self.grade(True)
-        elif st == "typed" and k in ("space", "Return"):
-            self.next_card()
-
     # ---------------- خانه ----------------
     def greeting(self):
         h = datetime.now().hour
@@ -749,7 +555,7 @@ class App(tk.Tk):
 
     def add_starter(self):
         n = sum(1 for en, fa, ex in STARTER if self.add_entry(en, fa, ex, "Starter") == "ok")
-        save_words(self.words)
+        self.store.add_new(self.words)
         self.check_badges()
         self.toast(f"✨ {n} لغت نمونه اضافه شد", "good")
         self.show("home")
@@ -822,14 +628,22 @@ class App(tk.Tk):
 
         act = self.card(row)
         act.pack(side="right", fill="both", expand=True, padx=(0, 8))
-        tk.Label(act, text=f"{due} لغت منتظر مروره" if due else "🎉 همه‌چیز مرور شده",
-                 font=(UI, 17, "bold"), bg=t["card"], fg=t["fg"]).pack(pady=(26, 14))
+        remaining = max(0, goal - today)
+        count = min(due, remaining or due, self.cfg["limit"] or due)
+        plan = f"برنامه امروز • {count} از {due} لغت آماده" if due else "مرور امروز کامل شد ✓"
+        tk.Label(act, text=plan, font=(UI, 15, "bold"), bg=t["card"], fg=t["fg"]).pack(pady=(18, 8))
         if due:
-            self.button(act, "▶  شروع مرور", self.start_review).pack(ipadx=14, ipady=4)
+            self.button(act, "شروع مرور روزانه",
+                        lambda: self.start_review(limit=count)).pack(ipadx=14)
         else:
-            self.button(act, "تمرین آزاد", lambda: self.start_review(practice=True)).pack(
-                ipadx=14, ipady=4)
-        self.button(act, "➕ افزودن لغت", lambda: self.show("add"), "ghost").pack(pady=(10, 0))
+            self.button(act, "تمرین شخصی", lambda: self.show("practice")).pack(ipadx=14)
+        weak = sum(bool(w.get("lapses") or w.get("difficulty", 5) >= 6) for w in self.words)
+        if weak:
+            self.button(act, f"تمرین {weak} لغت سخت",
+                        lambda: self.start_review(True, group="weak"), "ghost").pack(pady=8)
+        else:
+            self.button(act, "افزودن لغت", lambda: self.show("add"), "ghost").pack(pady=8)
+        self.bar_chart("برنامهٔ هفت روز آینده • امروز شامل مرورهای عقب‌افتاده است", forecast(self.words))
 
         # لغت امروز
         w = sorted(self.words, key=lambda x: x["en"].lower())[
@@ -885,285 +699,6 @@ class App(tk.Tk):
             tk.Label(c, text=got.get(bid, ""), font=(UI, 9), bg=t["card"],
                      fg=t["good"]).pack(pady=(2, 8))
 
-    # ---------------- افزودن لغت ----------------
-    def sources(self):
-        seen = {}
-        for w in self.words:
-            src = w.get("source", "").strip()
-            if src:
-                seen.setdefault(src.lower(), src)
-        return sorted(seen.values(), key=str.lower)
-
-    def canonical_source(self, src):
-        """اگه رفرنس از قبل هست (با هر حروف بزرگ/کوچک)، همون اسم قبلی رو برمی‌گردونه."""
-        src = src.strip()
-        for known in self.sources():
-            if known.lower() == src.lower():
-                return known
-        return src
-
-    def update_src_info(self):
-        src = self.canonical_source(self.f_src.get())
-        n = sum(1 for w in self.words if w.get("source", "").lower() == src.lower())
-        if not src:
-            text = ""
-        elif n:
-            text = f"📖 {n} لغت تا الان از این رفرنس ثبت شده"
-        else:
-            text = "✨ رفرنس جدید"
-        self.src_info.config(text=text)
-
-    def refresh_src(self):
-        self.f_src.config(values=self.sources())
-        self.update_src_info()
-
-    def add_entry(self, en, fa, example, source):
-        if not en or not fa:
-            return "empty"
-        if en.lower() in {w["en"].lower() for w in self.words}:
-            return "dup"
-        today = date.today().isoformat()
-        self.words.append({"en": en, "fa": fa, "example": example, "source": source,
-                           "added": today, "level": 0, "next_review": today})
-        return "ok"
-
-    def page_add(self):
-        t, m = self.t, self.main
-        self.heading("افزودن لغت")
-        self.status = tk.Label(m, text="", bg=t["bg"], fg=t["good"], font=(UI, 11))
-        self.status.pack(side="bottom", pady=4)
-        cols = tk.Frame(m, bg=t["bg"])
-        cols.pack(fill="both", expand=True, pady=12)
-        left, right = self.card(cols), self.card(cols)
-        left.pack(side="right", fill="both", expand=True, padx=(8, 0))
-        right.pack(side="left", fill="both", expand=True, padx=(0, 8))
-
-        def field(label, justify="left"):
-            tk.Label(left, text=label, bg=t["card"], fg=t["muted"], font=(UI, 10),
-                     anchor="e").pack(fill="x", padx=18, pady=(12, 0))
-            e = self.entry_widget(left, justify=justify)
-            e.pack(fill="x", padx=18, ipady=5)
-            return e
-
-        tk.Label(left, text="رفرنس (از لیست انتخاب کن یا اسم جدید بنویس)",
-                 bg=t["card"], fg=t["muted"], font=(UI, 10),
-                 anchor="e").pack(fill="x", padx=18, pady=(12, 0))
-        self.f_src = ttk.Combobox(left, values=self.sources(), font=(UI, 13))
-        self.f_src.pack(fill="x", padx=18, ipady=4)
-        self.f_src.set(self.last_source)
-        self.f_src.bind("<<ComboboxSelected>>", lambda _e: self.update_src_info())
-        self.f_src.bind("<KeyRelease>", lambda _e: self.update_src_info())
-        self.src_info = tk.Label(left, text="", bg=t["card"], fg=t["accent"],
-                                 font=(UI, 10), anchor="e")
-        self.src_info.pack(fill="x", padx=18, pady=(4, 0))
-        self.f_en = field("لغت انگلیسی")
-        self.f_fa = field("معنی فارسی", "right")
-        if RTL_FIX:  # Entry جهت راست‌به‌چپ را رعایت نمی‌کند؛ پیش‌نمایش درست را نشان می‌دهیم
-            self.fa_preview = tk.Label(left, text="", bg=t["card"], fg=t["accent"],
-                                       font=(UI, 12), anchor="e")
-            self.fa_preview.pack(fill="x", padx=18)
-            self.f_fa.bind("<KeyRelease>",
-                           lambda _e: self.fa_preview.config(text=self.f_fa.get()))
-        self.f_ex = field("جمله‌ی نمونه (اختیاری)")
-        self.f_src.bind("<Return>", lambda _e: self.f_en.focus_set())
-        for e in (self.f_en, self.f_fa, self.f_ex):
-            e.bind("<Return>", lambda _e: self.add_one())
-        self.button(left, "افزودن", self.add_one).pack(pady=18)
-        self.update_src_info()
-        self.f_en.focus_set()
-
-        tk.Label(right, text="ثبت دسته‌ای  (هر خط:  word = معنی | جمله)",
-                 bg=t["card"], fg=t["muted"], font=(UI, 10),
-                 anchor="e").pack(fill="x", padx=18, pady=(12, 4))
-        self.bulk = tk.Text(right, height=10, font=(UI, 12), bg=t["bg"], fg=t["fg"],
-                            insertbackground=t["fg"], relief="flat",
-                            highlightthickness=1, highlightbackground=t["border"],
-                            highlightcolor=t["accent"], wrap="word")
-        self.bulk.pack(fill="both", expand=True, padx=18)
-        row = tk.Frame(right, bg=t["card"])
-        row.pack(pady=14)
-        self.button(row, "ثبت همه", self.bulk_add).pack(side="left", padx=5)
-        self.button(row, "📂 از CSV", self.import_csv, "ghost").pack(side="left", padx=5)
-
-    def say_status(self, text, ok=True):
-        self.status.config(text=text, fg=self.t["good"] if ok else self.t["bad"])
-
-    def add_one(self):
-        src = self.canonical_source(self.f_src.get())
-        self.last_source = src
-        self.f_src.set(src)
-        r = self.add_entry(self.f_en.get().strip(), self.f_fa.get().strip(),
-                           self.f_ex.get().strip(), src)
-        if r == "empty":
-            self.say_status("لغت و معنی هر دو لازمه", False)
-        elif r == "dup":
-            self.say_status("این لغت قبلاً ثبت شده", False)
-        else:
-            save_words(self.words)
-            self.refresh_src()
-            self.check_badges()
-            self.say_status(f"✅ اضافه شد: {self.f_en.get().strip()}")
-            for e in (self.f_en, self.f_fa, self.f_ex):
-                e.delete(0, "end")
-            if RTL_FIX:
-                self.fa_preview.config(text="")
-            self.f_en.focus_set()
-
-    def tally(self, results):
-        added, dups, bad = (results.count(x) for x in ("ok", "dup", "bad"))
-        if added:
-            save_words(self.words)
-            if self.current_page == "add":
-                self.refresh_src()
-            self.check_badges()
-        self.say_status(f"✅ {added} اضافه شد   |   {dups} تکراری   |   {bad} نامعتبر",
-                        bad == 0)
-        return bad
-
-    def bulk_add(self):
-        src = self.canonical_source(self.f_src.get())
-        results = []
-        for line in self.bulk.get("1.0", "end").splitlines():
-            line = line.strip()
-            if not line:
-                continue
-            if "=" not in line:
-                results.append("bad")
-                continue
-            en, rest = line.split("=", 1)
-            fa, _, ex = rest.partition("|")
-            r = self.add_entry(en.strip(), fa.strip(), ex.strip(), src)
-            results.append("bad" if r == "empty" else r)
-        if self.tally(results) == 0:
-            self.bulk.delete("1.0", "end")
-
-    def import_csv(self):
-        path = filedialog.askopenfilename(filetypes=[("CSV", "*.csv")])
-        if not path:
-            return
-        results = []
-        with open(path, encoding="utf-8-sig", newline="") as f:
-            for i, row in enumerate(csv.reader(f)):
-                row = [c.strip() for c in row] + ["", "", "", ""]
-                if i == 0 and row[0].lower() in ("en", "word", "english"):
-                    continue
-                r = self.add_entry(row[0], row[1], row[2], row[3] or Path(path).stem)
-                results.append("bad" if r == "empty" else r)
-        self.tally(results)
-
-    # ---------------- لیست لغت‌ها ----------------
-    def page_words(self):
-        t, m = self.t, self.main
-        self.heading("لغت‌ها")
-        bar = tk.Frame(m, bg=t["bg"])
-        bar.pack(fill="x", pady=10)
-        self.search = tk.StringVar()
-        self.entry_widget(bar, textvariable=self.search).pack(
-            side="right", fill="x", expand=True, ipady=6)
-        tk.Label(bar, text="🔎", bg=t["bg"], fg=t["fg"]).pack(side="right", padx=6)
-        for text, cmd, kind in (("🗑 حذف", self.delete_selected, "bad"),
-                                ("↺ ریست", self.reset_selected, "ghost"),
-                                ("✏️ ویرایش", self.edit_selected, "ghost")):
-            self.button(bar, text, cmd, kind).pack(side="left", padx=3)
-
-        cols = ("en", "fa", "source", "level", "next")
-        heads = {"en": "لغت", "fa": "معنی", "source": "رفرنس",
-                 "level": "سطح", "next": "مرور بعدی"}
-        widths = {"en": 150, "fa": 170, "source": 140, "level": 60, "next": 100}
-        wrap = tk.Frame(m, bg=t["bg"])
-        wrap.pack(fill="both", expand=True)
-        self.tree = ttk.Treeview(wrap, columns=cols, show="headings",
-                                 selectmode="extended")
-        for c in cols:
-            self.tree.heading(c, text=fa(heads[c]), command=lambda c=c: self.sort_by(c))
-            self.tree.column(c, width=widths[c],
-                             anchor="center" if c in ("level", "next") else "w")
-        sb = ttk.Scrollbar(wrap, command=self.tree.yview)
-        self.tree.config(yscrollcommand=sb.set)
-        sb.pack(side="right", fill="y")
-        self.tree.pack(side="left", fill="both", expand=True)
-        self.tree.bind("<Double-1>", lambda _e: self.edit_selected())
-        self.sort_col, self.sort_rev = "en", False
-        self.fill_tree()
-        self.search.trace_add("write", lambda *_: self.fill_tree())
-
-    def sort_by(self, col):
-        self.sort_rev = not self.sort_rev if col == self.sort_col else False
-        self.sort_col = col
-        self.fill_tree()
-
-    def fill_tree(self):
-        q = self.search.get().strip().lower()
-        rows = [(i, w) for i, w in enumerate(self.words)
-                if q in w["en"].lower() or q in w["fa"]
-                or q in w.get("source", "").lower()]
-        keys = {"en": lambda x: x[1]["en"].lower(), "fa": lambda x: x[1]["fa"],
-                "source": lambda x: x[1].get("source", ""),
-                "level": lambda x: x[1]["level"],
-                "next": lambda x: x[1]["next_review"]}
-        rows.sort(key=keys[self.sort_col], reverse=self.sort_rev)
-        self.tree.delete(*self.tree.get_children())
-        for i, w in rows:
-            self.tree.insert("", "end", iid=str(i), values=(
-                w["en"], fa(w["fa"]), fa(w.get("source", "")), w["level"],
-                w["next_review"]))
-
-    def selected(self):
-        return [int(i) for i in self.tree.selection()]
-
-    def delete_selected(self):
-        idx = self.selected()
-        if idx and messagebox.askyesno("حذف", f"{len(idx)} لغت حذف بشه؟"):
-            for i in sorted(idx, reverse=True):
-                del self.words[i]
-            save_words(self.words)
-            self.fill_tree()
-
-    def reset_selected(self):
-        for i in self.selected():
-            self.words[i]["level"] = 0
-            self.words[i]["next_review"] = date.today().isoformat()
-        save_words(self.words)
-        self.fill_tree()
-
-    def edit_selected(self):
-        idx = self.selected()
-        if idx:
-            self.edit_dialog(idx[0])
-
-    def edit_dialog(self, idx):
-        t, w = self.t, self.words[idx]
-        d = tk.Toplevel(self)
-        d.title("ویرایش لغت")
-        d.configure(bg=t["bg"])
-        d.geometry("420x400")
-        d.transient(self)
-        d.grab_set()
-        ents = {}
-        for key, label, j in (("en", "لغت انگلیسی", "left"), ("fa", "معنی فارسی", "right"),
-                              ("example", "جمله‌ی نمونه", "left"), ("source", "رفرنس", "left")):
-            tk.Label(d, text=label, bg=t["bg"], fg=t["muted"], anchor="e").pack(
-                fill="x", padx=20, pady=(10, 0))
-            e = self.entry_widget(d, justify=j)
-            e.pack(fill="x", padx=20, ipady=5)
-            e.insert(0, w.get(key, ""))
-            ents[key] = e
-
-        def save():
-            en, fa = ents["en"].get().strip(), ents["fa"].get().strip()
-            if not en or not fa:
-                return
-            others = {x["en"].lower() for x in self.words if x is not w}
-            if en.lower() in others:
-                messagebox.showwarning("تکراری", "این لغت قبلاً ثبت شده", parent=d)
-                return
-            for k, e in ents.items():
-                w[k] = e.get().strip()
-            save_words(self.words)
-            d.destroy()
-            self.fill_tree()
-        self.button(d, "ذخیره", save).pack(pady=18)
-
     # ---------------- آمار ----------------
     def streak(self):
         d, n = date.today(), 0
@@ -1198,6 +733,32 @@ class App(tk.Tk):
                                font=(UI, 9))
         cv.bind("<Configure>", lambda e: draw(e.width))
 
+    def heatmap(self):
+        t = self.t
+        panel = self.card(self.main)
+        panel.pack(fill="x", pady=6)
+        title = "فعالیت ۲۶ هفتهٔ اخیر • رنگ پررنگ‌تر یعنی مرور بیشتر"
+        caption = tk.Label(panel, text=title, bg=t["card"], fg=t["muted"], font=(UI, 11))
+        caption.pack(anchor="e", padx=14, pady=6)
+        cv = tk.Canvas(panel, bg=t["card"], highlightthickness=0, height=126)
+        cv.pack(fill="x", padx=12, pady=6)
+        today = date.today()
+        start = today - timedelta(days=25 * 7 + (today.weekday() + 2) % 7)
+        colors = [t["border"], "#99d5c9", "#44bba6", "#178978", "#075c54"]
+
+        def draw(event):
+            cv.delete("all")
+            cell = min(event.width / 26, 18)
+            for i in range((today - start).days + 1):
+                day = (start + timedelta(days=i)).isoformat()
+                n = self.log.get(day, [0, 0])[1]
+                x, y = event.width - (i // 7 + 1) * cell, i % 7 * cell
+                color = colors[sum(n >= k for k in (1, 5, 10, 20))]
+                block = cv.create_rectangle(x, y, x + cell - 3, y + cell - 3, fill=color, outline="")
+                cv.tag_bind(block, "<Enter>", lambda e, d=day, v=n: caption.config(text=f"{d}  •  {v} مرور"))
+        cv.bind("<Configure>", draw)
+        cv.bind("<Leave>", lambda e: caption.config(text=title))
+
     def page_stats(self):
         t, m = self.t, self.main
         self.heading("آمار")
@@ -1216,6 +777,7 @@ class App(tk.Tk):
                      fg=t["accent"]).pack(pady=(12, 0))
             tk.Label(c, text=label, font=(UI, 10), bg=t["card"],
                      fg=t["muted"]).pack(pady=(0, 12))
+        self.heatmap()
         self.bar_chart("تعداد لغات در هر سطح",
                        [(str(i), sum(1 for w in self.words if w["level"] == i))
                         for i in range(len(INTERVALS))])
@@ -1229,7 +791,7 @@ class App(tk.Tk):
         if key in ("limit", "goal"):
             val = int(val)
         self.cfg[key] = val
-        save_json(SETTINGS_FILE, self.cfg)
+        self.store.put("settings", self.cfg)
         if key == "theme":
             self.after(10, lambda: (self.build_shell(), self.show(self.current_page)))
 
@@ -1239,10 +801,7 @@ class App(tk.Tk):
         cols = tk.Frame(m, bg=t["bg"])
         cols.pack(fill="both", expand=True, pady=12)
         left, right = self.card(cols), self.card(cols)
-        cols.columnconfigure((0, 1), weight=1, uniform="col")
-        cols.rowconfigure(0, weight=1)
-        left.grid(row=0, column=1, sticky="nsew", padx=(8, 0))
-        right.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
+        self.pair_panels(cols, left, right)
 
         def section(c, text):
             tk.Label(c, text=text, font=(UI, 12, "bold"), bg=t["card"], fg=t["fg"],
@@ -1317,7 +876,8 @@ class App(tk.Tk):
         section(right, "💾 داده‌ها")
         row = tk.Frame(right, bg=t["card"])
         row.pack(pady=(0, 16))
-        self.button(row, "پشتیبان‌گیری", self.backup, "ghost").pack(side="left", padx=5)
+        self.button(row, "ذخیره", self.backup, "ghost").pack(side="left", padx=2)
+        self.button(row, "بازیابی", self.restore, "ghost").pack(side="left", padx=2)
         self.button(row, "📂 پوشه", self.open_folder, "ghost").pack(
             side="left", padx=5)
 
@@ -1350,8 +910,8 @@ class App(tk.Tk):
         from tkinter import simpledialog
         try:
             # اول علامت «اولین اجرا انجام شد» ذخیره می‌شود تا سؤال‌ها دوباره تکرار نشوند
-            save_json(SETTINGS_FILE, self.cfg)
-        except OSError as e:
+            self.store.put("settings", self.cfg)
+        except (OSError, sqlite3.Error) as e:
             messagebox.showerror(
                 "خطا", f"ذخیره‌ی اطلاعات توی این پوشه ممکن نیست:\n{e}\n\n"
                        "پوشه‌ی برنامه رو به یه مسیر معمولی (مثل C:\\vocab) ببر.")
@@ -1370,13 +930,27 @@ class App(tk.Tk):
                 "میانبر", "یه میانبر روی دسکتاپ و منوی Start ساخته بشه؟\n"
                 "(برای اجرای راحت‌تر برنامه)"):
             self.make_shortcut()
-        save_json(SETTINGS_FILE, self.cfg)
+        self.store.put("settings", self.cfg)
 
     def backup(self):
-        save_words(self.words)
-        dst = HERE / f"words_backup_{date.today().isoformat()}.json"
-        shutil.copy(DATA_FILE, dst)
-        messagebox.showinfo("پشتیبان", f"ذخیره شد:\n{dst.name}")
+        try:
+            dst = self.store.backup()
+            messagebox.showinfo("پشتیبان", str(dst))
+        except (OSError, sqlite3.Error) as exc:
+            messagebox.showerror("خطا", str(exc))
+
+    def restore(self):
+        path = filedialog.askopenfilename(initialdir=self.store.backups,
+                                          filetypes=[("Vocab Trainer", "*.sqlite3")])
+        if not path or not messagebox.askyesno("بازیابی", "اطلاعات فعلی پشتیبان‌گیری و جایگزین شود؟"):
+            return
+        try:
+            self.store.restore(path)
+        except (OSError, sqlite3.Error, ValueError, KeyError, TypeError, AttributeError) as exc:
+            messagebox.showerror("خطای بازیابی", str(exc))
+            return
+        messagebox.showinfo("بازیابی", "بازیابی انجام شد. دوباره برنامه را باز کنید.")
+        self.destroy()
 
     def open_folder(self):
         try:

@@ -1,34 +1,10 @@
-import json
-import random
-from datetime import date, timedelta
-from pathlib import Path
+from datetime import date
 
-from vocab_trainer.paths import DATA_DIR
-
-DATA_FILE = DATA_DIR / "words.json"
-INTERVALS = [1, 2, 4, 8, 16, 32, 64]  # فاصله مرور (روز) برای هر سطح
+from .learning import due_words, schedule, session
+from .storage import Store
 
 
-# ---------- ذخیره و بارگذاری ----------
-def load_words():
-    if DATA_FILE.exists():
-        return json.loads(DATA_FILE.read_text(encoding="utf-8"))
-    return []
-
-
-def save_words(words):
-    DATA_FILE.write_text(
-        json.dumps(words, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
-
-
-def due_words(words):
-    today = date.today().isoformat()
-    return [w for w in words if w["next_review"] <= today]
-
-
-# ---------- افزودن سریع هنگام مطالعه ----------
-def quick_add(words):
+def quick_add(words, store):
     source = input("نام رفرنس (مثلاً اسم کتاب/مقاله): ").strip()
     print("فرمت: word = معنی | جمله‌ی نمونه (اختیاری)")
     print("برای پایان، یک خط خالی بزن.\n")
@@ -61,17 +37,17 @@ def quick_add(words):
         })
         existing.add(en.lower())
         added += 1
-        save_words(words)  # بعد از هر لغت ذخیره می‌شه
+        store.add_new(words)  # بعد از هر لغت ذخیره می‌شه
     print(f"\n{added} لغت اضافه شد ✅")
 
 
 # ---------- آزمون ----------
-def review(words):
-    due = due_words(words)
+def review(words, store):
+    due = session(words, "smart")
     if not due:
         print("امروز لغتی برای مرور نداری 🎉")
         return
-    random.shuffle(due)
+    log = store.get("review_log", {})
     print(f"\n📚 {len(due)} لغت برای مرور (هر وقت خواستی q بزن تا خارج بشی)\n")
     correct = 0
     done = 0
@@ -94,35 +70,36 @@ def review(words):
             ok = ans.lower() == w["en"].lower()
             print("   ✅ درسته" if ok else f"   ❌ جواب: {w['en']}")
         done += 1
-        if ok:
-            correct += 1
-            w["level"] = min(w["level"] + 1, len(INTERVALS) - 1)
-        else:
-            w["level"] = 0
-        days = INTERVALS[w["level"]]
-        w["next_review"] = (date.today() + timedelta(days=days)).isoformat()
-        save_words(words)
+        correct += int(ok)
+        rating = "good" if ok else "again"
+        w.update(schedule(w, rating))
+        counts = log.setdefault(date.today().isoformat(), [0, 0])
+        counts[0] += int(ok)
+        counts[1] += 1
+        store.record(w, "cli", rating, False, 0, log)
     if done:
         print(f"\nنتیجه: {correct} از {done} 👏")
 
 
 # ---------- برنامه‌ی اصلی ----------
 def main():
-    words = load_words()
+    store = Store()
+    store.backup(daily=True)
+    words = store.words()
     print("=== Vocab Trainer ===")
 
     # هر بار که برنامه باز می‌شه، آزمون لغات سررسید خودکار شروع می‌شه
     if due_words(words):
-        review(words)
+        review(words, store)
 
     while True:
         print(f"\nکل لغات: {len(words)} | سررسید: {len(due_words(words))}")
         print("1) افزودن لغت از مطالعه   2) مرور   3) خروج")
         choice = input("> ").strip()
         if choice == "1":
-            quick_add(words)
+            quick_add(words, store)
         elif choice == "2":
-            review(words)
+            review(words, store)
         elif choice == "3":
             break
 
