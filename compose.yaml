@@ -1,0 +1,18 @@
+services:
+  vocab:
+    build: .
+    init: true
+    ports:
+      - "127.0.0.1:${VOCAB_PORT:-8765}:8765"
+    environment:
+      VOCAB_PORT: "${VOCAB_PORT:-8765}"
+      TZ: "${TZ:-Asia/Tehran}"
+    volumes:
+      - vocab-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    restart: unless-stopped
+
+volumes:
+  vocab-data:

@@ -44,6 +44,22 @@ class BrowserAPI(unittest.TestCase):
         self.request("/api/starter", "{}", 403, Host="example.org")
         self.assertEqual(self.store.words(), [])
 
+    @patch.dict("os.environ", VOCAB_PORT="18876")
+    def test_container_port_and_desktop_isolation(self):
+        with Server(self.store, 0, container=True) as server:
+            self.assertEqual(server.origin, "http://127.0.0.1:18876")
+            self.assertIn("localhost:18876", server.hosts)
+            self.assertIn(f"127.0.0.1:{server.server_port}", server.hosts)
+            self.assertFalse(server.dispatch("state", {})["desktop"])
+            for action in ("startup", "shortcut", "notification", "folder"):
+                with self.assertRaises(ValueError):
+                    server.dispatch(action, {})
+
+    def test_localhost_requires_matching_origin(self):
+        host = f"localhost:{self.server.server_port}"
+        self.request("/api/state", "{}", 403, Host=host)
+        self.request("/api/state", "{}", Host=host, Origin="http://" + host)
+
     def test_library_and_backup(self):
         result = self.api("import_csv", content='en,fa,example\napple,سیب,"Red, green"\nAPPLE,سیب\nbad', source="A")
         self.assertEqual(result, dict(saved=1, duplicates=1, invalid=1))

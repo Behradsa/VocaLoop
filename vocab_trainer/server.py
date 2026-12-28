@@ -1,4 +1,4 @@
-"""Loopback-only HTTP transport for the static web client and JSON API."""
+"""HTTP transport for the static web client and same-origin local API."""
 import argparse
 import csv
 import hashlib
@@ -32,9 +32,15 @@ def identity(store):
 
 
 class Server(ThreadingHTTPServer):
-    def __init__(self, store, port):
-        super().__init__(("127.0.0.1", port), Handler)
-        self.origin = f"http://127.0.0.1:{self.server_port}"
+    def __init__(self, store, port, *, container=False):
+        self.container = container
+        super().__init__(("0.0.0.0" if container else "127.0.0.1", port), Handler)
+        # Docker forwards the browser's original Host header, including the published port.
+        public_port = int(os.getenv("VOCAB_PORT", self.server_port)) if container else self.server_port
+        self.origin = f"http://127.0.0.1:{public_port}"
+        self.hosts = {f"127.0.0.1:{public_port}", f"localhost:{public_port}"}
+        if container:
+            self.hosts.add(f"127.0.0.1:{self.server_port}")  # Internal health check
         self.store = store
         self.lock = threading.Lock()
         self.active = time.monotonic()
@@ -44,8 +50,11 @@ class Server(ThreadingHTTPServer):
                          "history", "start", "grade")}
 
     def dispatch(self, action, data):
+        if self.container and action in {"startup", "shortcut", "notification", "folder"}:
+            raise ValueError("Desktop integrations are unavailable in Docker")
         if action == "ping":
-            (self.store.folder / ".web_alive").touch()
+            if not self.container:
+                (self.store.folder / ".web_alive").touch()
             return
         if action == "lookup":
             term = data["term"].strip().casefold()
@@ -81,7 +90,10 @@ class Server(ThreadingHTTPServer):
                     path.write_bytes(data)
                     self.store.restore(path)
                 return
-            return self.actions[action](**data)
+            result = self.actions[action](**data)
+            if action == "state":
+                result["desktop"] = not self.container
+            return result
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -103,7 +115,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def allowed(self):
-        return "http://" + self.headers.get("Host", "") == self.server.origin
+        return self.headers.get("Host") in self.server.hosts
 
     def do_GET(self):
         if not self.allowed():
@@ -116,7 +128,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send(path.read_bytes(), TYPES[path.suffix])
 
     def do_POST(self):
-        if (not self.allowed() or self.headers.get("Origin") != self.server.origin or
+        if (not self.allowed() or self.headers.get("Origin") != "http://" + self.headers["Host"] or
                 self.headers.get("X-Vocab") != "1" or not self.path.startswith("/api/")):
             return self.send_error(403)
         action = self.path[5:]
@@ -142,13 +154,17 @@ def run_server(args):
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--container", action="store_true",
+                        help="Listen on the container network without browser or desktop integration")
     parser.add_argument("--review", action="store_true")
     options = parser.parse_args(args)
+    if options.container:
+        options.no_browser = True
     store = Store()
     store.backup(daily=True)
     route = "/#review" if options.review else "/"
     try:
-        server = Server(store, options.port)
+        server = Server(store, options.port, container=options.container)
     except OSError:
         if options.no_browser:
             raise

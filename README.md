@@ -2,7 +2,28 @@
 
 A local web app for Persian speakers learning English. The Persian interface runs in your browser and includes a word library, spaced reviews, practice quizzes, statistics, and achievements. Your SQLite database stays on your computer. All web assets, including [Vazirmatn](web/LICENSE), are bundled.
 
-## Launch
+## Run with Docker Compose
+
+With Docker and the Compose plugin running, open a terminal in this folder. On Windows with Docker Engine installed inside WSL, run the commands in that Linux distribution.
+
+```sh
+docker compose up --build -d --wait
+```
+
+Open [http://127.0.0.1:8765](http://127.0.0.1:8765). The app has no login, so keep the published port bound to loopback. Compose uses a non-root process, a read-only application filesystem, and a named volume (`vocab-data`) at `/data` for SQLite and backups.
+
+**The first Docker launch starts with an empty library.** To move an existing library, download a backup from Settings in the original app, then restore it through Settings in Docker. The build excludes your local database. Windows and Linux desktop controls are unavailable inside the container.
+
+If port 8765 is already in use or your review day follows another time zone, put the following overrides in a local `.env` file before launching. The defaults are 8765 and Asia/Tehran.
+
+```dotenv
+VOCAB_PORT=8080
+TZ=Europe/Berlin
+```
+
+With these overrides, open [http://127.0.0.1:8080](http://127.0.0.1:8080). Use `docker compose ps` to check health and `docker compose logs -f` for logs. Run `docker compose down` to stop and remove the container while keeping the library. **Adding `-v` deletes the volume, including its backups.**
+
+## Launch without Docker
 
 On Windows, double-click [start.bat](start.bat) in the project folder. If Python is unavailable, the launcher can also use an existing local build in `dist\VocabTrainer`. If you downloaded a packaged release, extract the whole archive and run `VocabTrainer.exe` inside it.
 

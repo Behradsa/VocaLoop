@@ -145,10 +145,10 @@ export function settings() {
       )
       .join('')}</div>
     </div><button class="primary">ذخیره تنظیمات</button></form></section>
-    <section><h2>یادآوری و میانبر</h2><div class="line wrap">
+    ${s.desktop ? `<section><h2>یادآوری و میانبر</h2><div class="line wrap">
     ${button('startup', s.startup ? 'غیرفعال کردن یادآوری ورود' : 'فعال کردن یادآوری ورود')}
-    ${button('notification', 'تست نوتیف')}${button('shortcut', 'ساخت میانبر')}</div></section>
+    ${button('notification', 'تست نوتیف')}${button('shortcut', 'ساخت میانبر')}</div></section>` : ''}
     <section><h2>پشتیبان‌گیری و بازیابی</h2><p dir="ltr">${esc(s.folder)}</p><div class="line wrap">
-    ${button('folder', 'پوشه')}${button('backup', 'ذخیره نسخه پشتیبان')}${button('restore', 'بازیابی')}
+    ${s.desktop ? button('folder', 'پوشه') : ''}${button('backup', 'ذخیره نسخه پشتیبان')}${button('restore', 'بازیابی')}
     <input type="file" id="restore" accept=".sqlite3" hidden></div></section>`
 }
