@@ -12,6 +12,4 @@ COPY web/ ./web/
 
 USER 10001:10001
 EXPOSE 8765
-HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
-    CMD ["python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8765/health', timeout=3).close()"]
 CMD ["python", "main.py", "--container"]
