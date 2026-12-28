@@ -1,128 +1,124 @@
-# Vocab Trainer | یادگیری لغات انگلیسی در ویندوز
+# Vocab Trainer
 
-با Vocab Trainer لغت‌های انگلیسی رو همراه با معنی فارسی و جملهٔ نمونه ذخیره می‌کنی. برنامه با توجه به جواب‌هات زمان مرور بعدی هر لغت رو تعیین می‌کنه. برای تمرین بیشتر هم می‌تونی بدون تغییر زمان مرور، از خودت آزمون بگیری.
+Vocab Trainer is a Windows desktop app for Persian speakers learning English. Save words with Persian meanings and example sentences, then review them at intervals that adapt to how well you remember each word. You can also take practice quizzes without changing your review schedule.
 
-**مرور و تمرین آفلاین کار می‌کنن.** برای نصب وابستگی‌ها و جستجوی آنلاین واژه‌ها به اینترنت نیاز داری.
+[User guide](#user-guide) · [Developer guide](#developer-guide)
 
-[راهنمای کاربران](#app) · [راهنمای توسعه‌دهندگان](#development)
+## User guide
 
-<a id="app"></a>
+The app’s interface is in Persian. This guide includes the Persian labels for key controls so you can find them on screen. Reviews and practice work offline. Installing dependencies and looking up words online require an internet connection.
 
-## راهنمای کاربران
+### Get started
 
-### شروع سریع
+On 64-bit Windows 10 or 11, choose the instructions that match your download. **The source code ZIP from GitHub does not include an executable.** If your folder contains `main.py` and `start.bat`, follow the source instructions.
 
-روی ویندوز ۱۰ یا ۱۱ (۶۴ بیتی)، بسته به فایلی که داری یکی از دو روش زیر رو انتخاب کن.
+#### Run the packaged app
 
-#### اگر فایل `VocabTrainer.zip` رو داری
+1. Right-click `VocabTrainer.zip` and select **Extract All**.
+2. Open the extracted folder and double-click `VocabTrainer.exe`.
 
-1. روی فایل ZIP راست‌کلیک کن و **Extract All** رو بزن.
+Keep the executable with the other files in its folder. The package includes Python and the libraries the app needs.
 
-2. پوشهٔ استخراج‌شده رو باز کن و `VocabTrainer.exe` رو اجرا کن.
+#### Run from source
 
-نیازی به نصب پایتون نداری. فایل اجرایی رو کنار بقیهٔ فایل‌های پوشه نگه دار.
+1. Install [Python 3.9 or later for Windows](https://www.python.org/downloads/windows/) with Tkinter. If the installer offers **Add python.exe to PATH**, select it.
+2. Extract the source ZIP if needed. Keep the project in a writable folder such as `Documents\vocab`. Choose a location you can keep so that shortcuts and sign-in reminders continue to work.
+3. Double-click [start.bat](start.bat) next to `main.py`. The launcher installs `winotify` if needed, then opens the app.
 
-#### اگر کد پروژه رو داری
+To create a package for someone else, see [Build the Windows app](#build-the-windows-app).
 
-1. [پایتون ۳.۹ یا جدیدتر](https://www.python.org/downloads/windows/) رو همراه با Tkinter نصب کن. اگه گزینهٔ **Add python.exe to PATH** رو دیدی، فعالش کن.
+### Add your first word
 
-2. اگه کد رو به صورت ZIP دانلود کردی، اول **Extract All** رو بزن. پوشهٔ پروژه رو در یک مسیر ثابت مثل `Documents\vocab` بذار.
+On first launch, you can enter your name, enable reminders when you sign in to Windows, and create desktop and Start menu shortcuts.
 
-3. کنار `main.py` روی [start.bat](start.bat) دابل‌کلیک کن. اگه کتابخانهٔ `winotify` نصب نباشه، این فایل خودش نصبش می‌کنه و بعد برنامه رو باز می‌کنه.
+To explore the app, add the sample words from **Home (خانه)**. To add your own word, try this example.
 
-#### اولین لغتت رو اضافه کن
+1. Open **Add word (افزودن لغت)** and type `borrow` in the English word field.
+2. Press `Enter` to check for local suggestions. Edit the suggestions or fill in the fields yourself.
 
-در اولین اجرا می‌تونی اسمت رو وارد کنی، یادآوری موقع ورود به ویندوز رو فعال کنی و برای دسکتاپ و منوی Start میانبر بسازی.
+   | Field | Example |
+   | --- | --- |
+   | Persian meaning | قرض گرفتن |
+   | Example sentence | Can I borrow your pen? |
+   | Reference (رفرنس) | English textbook, chapter 2 |
 
-برای امتحان کردن برنامه، از «خانه» لغت‌های نمونه رو اضافه کن. برای ثبت لغت دلخواهت هم این مراحل رو انجام بده.
+3. Select **Add (افزودن)**. Use the same reference for other words from the chapter so you can practice them together.
 
-1. وارد «افزودن لغت» شو و مثلاً `borrow` رو بنویس.
+### Review or practice?
 
-2. برای دیدن پیشنهادهای محلی `Enter` بزن. معنی و جمله رو بررسی کن یا خودت بنویس.
-
-   - معنی فارسی — قرض گرفتن
-   - جملهٔ نمونه — Can I borrow your pen?
-
-3. اگه می‌خوای بعداً لغت‌های یک درس رو جدا تمرین کنی، اسم کتاب و فصل رو در «رفرنس» بنویس.
-
-4. روی «افزودن» بزن.
-
-### مرور و تمرین چه فرقی دارن؟
-
-| بخش | کاربرد | تأثیر روی زمان مرور |
+| Mode | When to use it | Effect on your schedule |
 | --- | --- | --- |
-| مرور | یادآوری لغت‌هایی که موعدشون رسیده | جواب هر کارت زمان مرور بعدی رو تعیین می‌کنه |
-| تمرین | آزمون با نوع سؤال، رفرنس، سطح و زمان دلخواه | نتیجه فقط در آمار ثبت می‌شه |
+| Review (مرور) | Work through words that are due. | Each rating sets the word’s next review date. |
+| Practice (تمرین) | Choose a question type, reference, level, and time limit. | Results count toward your statistics. Review dates stay the same. |
 
-#### مرور روزانه
+#### Daily reviews
 
-از «خانه» می‌تونی به اندازهٔ باقی‌ماندهٔ هدف روزانه‌ات مرور کنی. نمودار هفت روز آینده، لغت‌های عقب‌افتاده رو هم برای امروز حساب می‌کنه.
+From **Home (خانه)**, start a session sized to the remaining portion of your daily goal. The seven-day forecast includes overdue words in today’s count.
 
-اول سعی کن معنی رو به یاد بیاری. بعد با `Space` جواب رو ببین و یکی از کلیدهای زیر رو بزن. روی هر دکمه می‌بینی چند روز تا مرور بعدی فاصله داری.
+Try to recall the meaning before pressing `Space` to reveal it. Each button shows how many days you’ll wait before seeing the word again.
 
-| کلید | گزینه | چه وقت انتخابش کنم؟ |
+| Key | Rating | Choose it when… |
 | --- | --- | --- |
-| `1` | دوباره | جواب رو بلد نبودم یا اشتباه گفتم. |
-| `2` | سخت | با زحمت یادم اومد. |
-| `3` | خوب | درست جواب دادم. |
-| `4` | آسان | بدون مکث یادم اومد. |
+| `1` | Again (دوباره) | You forgot the answer or got it wrong. |
+| `2` | Hard (سخت) | You remembered with difficulty. |
+| `3` | Good (خوب) | You answered correctly. |
+| `4` | Easy (آسان) | You remembered immediately. |
 
-لغتی که اشتباه جواب بدی یک بار دیگه در همون جلسه نمایش داده می‌شه و فردا هم برای مرور برمی‌گرده. جواب درست بعد از راهنما یا تکرار، «سخت» حساب می‌شه.
+A missed word comes back once during the same session and is due again tomorrow. A correct answer after a hint or a retry counts as **Hard**.
 
-برای دیدن تاریخچهٔ یک لغت، اون رو در بخش «لغت‌ها» انتخاب کن. برای دیدن تعداد مرورهای هر روز، در بخش «آمار» نشانگر موس رو روی خونه‌های تقویم ببر.
+Select a word in **Words (لغت‌ها)** to view its history or dictionary entry. In **Statistics (آمار)**, hover over a calendar day to see its review count.
 
-#### آماده کردن سؤال‌های تمرین
+#### Practice question requirements
 
-- **دیکته** از صدای سیستم استفاده می‌کنه. قبل از شروع، صدای دستگاه رو بررسی کن.
-- **جای خالی** به جمله‌ای نیاز داره که خود لغت توش اومده باشه. مثلاً جملهٔ بالا برای تمرین `borrow` مناسبه.
-- **چندگزینه‌ای** حداقل به دو معنی متفاوت بین لغت‌های انتخاب‌شده نیاز داره.
+- **Dictation** uses your system’s speech output. Check your volume before starting.
+- **Fill in the blank** needs an example sentence containing the exact word. The sentence above works for `borrow`.
+- **Multiple choice** needs at least two distinct Persian meanings among the selected words.
 
-### واژه‌نامه و حریم خصوصی
+### Dictionary and privacy
 
-با زدن `Enter` در کادر لغت انگلیسی، برنامه از داده‌های محلی و ۱۲ لغت نمونه پیشنهاد می‌ده. می‌تونی پیشنهادها رو قبل از ذخیره ویرایش کنی. سطح CEFR لغت‌های نمونه تقریبیه و برای بقیهٔ لغت‌ها می‌تونی سطح رو دستی وارد کنی.
+Press `Enter` in the English word field to check local suggestions, including 12 built-in sample words. You can edit suggestions before saving. The sample words have approximate CEFR levels. You can enter levels manually for other words.
 
-با انتخاب **«جستجوی آنلاین»**، متن کادر لغت انگلیسی به [Free Dictionary API](https://dictionaryapi.dev/) و [MyMemory](https://mymemory.translated.net/) ارسال می‌شه. اطلاعات خصوصی رو در این کادر وارد نکن. نتیجه‌ها روی دستگاهت ذخیره می‌شن و بسته به داده‌های این سرویس‌ها ممکنه شامل معنی، تلفظ، تعریف و مثال باشن.
+Selecting **Online lookup (جستجوی آنلاین)** sends the contents of the English word field to [Free Dictionary API](https://dictionaryapi.dev/) and [MyMemory](https://mymemory.translated.net/). Keep private information out of that field. The app caches results on your device. Available translations, pronunciations, definitions, and examples vary by word and service.
 
-### یادآوری موقع ورود به ویندوز
+### Sign-in reminders
 
-در «تنظیمات» گزینهٔ «نوتیف با ورود به سیستم» رو فعال یا غیرفعال کن. اگه برنامه بسته باشه و لغت برای مرور داشته باشی، بعد از ورود به ویندوز حداکثر سه اعلان با فاصلهٔ ۱۰ ثانیه می‌گیری. اگه برنامه رو باز نکنی، بعد از آخرین اعلان آزمون خودکار باز می‌شه.
+In **Settings (تنظیمات)**, toggle **Notify at sign-in (نوتیف با ورود به سیستم)**. If the app is closed and you have words due, Windows displays up to three notifications ten seconds apart after you sign in. If you leave them unanswered, the review window opens automatically.
 
-### ذخیره و انتقال اطلاعات
+### Find and back up your data
 
-برای پیدا کردن محل دقیق اطلاعاتت، در «تنظیمات» روی «پوشه» بزن. لغت‌ها، تنظیمات و سابقهٔ مرور در `vocab.sqlite3` ذخیره می‌شن.
+In **Settings (تنظیمات)**, select **Folder (پوشه)** to open the active data directory. The file `vocab.sqlite3` contains your vocabulary, settings, and review history.
 
-| روش اجرا در ویندوز | محل پیش‌فرض اطلاعات |
+| How you run the app on Windows | Default data location |
 | --- | --- |
-| اجرای کد پایتون | کنار `main.py`، اگه پوشه قابل نوشتن باشه |
-| نسخهٔ اجرایی یا پوشهٔ غیرقابل نوشتن | `%APPDATA%\VocabTrainer` |
+| From source in a writable folder | Next to `main.py` |
+| Packaged executable or read-only source folder | `%APPDATA%\VocabTrainer` |
 
-در اولین اجرای هر روز، برنامه در پوشهٔ `backups` یک نسخهٔ پشتیبان می‌سازه و هفت نسخهٔ روزانهٔ آخر رو نگه می‌داره.
+On the first launch each day, the app creates a backup in the `backups` subfolder. It keeps the seven most recent daily backups.
 
-#### انتقال به نسخهٔ اجرایی یا دستگاه جدید
+#### Switch to the executable or move to another computer
 
-1. در «تنظیمات» نسخهٔ فعلی روی «ذخیره» بزن و فایل پشتیبان رو **خارج از پوشهٔ برنامه** نگه دار.
+The source and packaged versions can use different data folders. If your library looks empty after switching, check the folder in each version.
 
-2. نسخهٔ قبلی و بقیهٔ پنجره‌های برنامه رو ببند.
+1. In the original app, open **Settings** and select **Save (ذخیره)**. Save the backup outside the app folder. Copy it to the new computer if needed.
+2. Close the original app and any other running copies.
+3. Open the destination app. In **Settings**, select **Restore (بازیابی)** and choose the `.sqlite3` backup.
+4. Restart the app and check your word list.
 
-3. در نسخهٔ مقصد، از «تنظیمات» روی «بازیابی» بزن و فایل `.sqlite3` رو انتخاب کن.
+**Restoring replaces the destination data.** The app saves a copy of the current data before replacing it.
 
-4. برنامه رو دوباره باز کن و فهرست لغت‌ها رو بررسی کن.
+#### Upgrade from an older JSON version
 
-**بازیابی، اطلاعات مقصد رو جایگزین می‌کنه.** برنامه قبل از جایگزینی یک کپی از اطلاعات فعلی می‌سازه.
+Close the old version and start the new one using the same data directory. On first setup, the app imports `words.json`, `settings.json`, `profile.json`, and `review_log.json` into SQLite. It leaves the original files untouched and saves future changes in SQLite. Earlier daily statistics carry over. Per-word history starts at the time of migration.
 
-#### ارتقا از نسخه‌های قدیمی JSON
+#### Uninstall
 
-نسخهٔ قبلی رو ببند. در اولین اجرا با همون پوشهٔ داده، برنامه اطلاعات `words.json`، `settings.json`، `profile.json` و `review_log.json` رو یک بار به SQLite منتقل می‌کنه. فایل‌های قبلی دست‌نخورده می‌مونن. آمار روزهای قبل حفظ می‌شه و تاریخچهٔ جداگانهٔ هر لغت از زمان ارتقا شروع می‌شه.
+Disable sign-in reminders first. If you want to keep your progress, save a backup outside the app folder before deleting it. Deleting the packaged app folder leaves data in `%APPDATA%\VocabTrainer` in place.
 
-#### حذف برنامه
+### Troubleshooting
 
-اول یادآوری ورود به ویندوز رو غیرفعال کن. اگه می‌خوای لغت‌هات رو نگه داری، قبل از حذف پوشهٔ برنامه یک پشتیبان خارج از اون بگیر. حذف پوشهٔ نسخهٔ اجرایی، داده‌های داخل `%APPDATA%\VocabTrainer` رو پاک نمی‌کنه.
+#### The launcher won’t open the app
 
-### رفع مشکل
-
-#### برنامه با `start.bat` باز نمی‌شه
-
-برای دیدن خطا [scripts/start_debug.bat](scripts/start_debug.bat) رو اجرا کن. برای اجرای دستی، پوشه‌ای که `main.py` داخلشه باز کن، در نوار آدرس File Explorer بنویس `cmd` و `Enter` بزن. بعد دستورهای زیر رو به ترتیب اجرا کن.
+Run [scripts/start_debug.bat](scripts/start_debug.bat) to see errors. To launch manually, open the folder containing `main.py` in File Explorer, type `cmd` in the address bar, and press `Enter`. Run these commands one at a time.
 
 ```bat
 python --version
@@ -131,26 +127,22 @@ python -m pip install -r requirements.txt
 python main.py
 ```
 
-دستور دوم باید یک پنجرهٔ آزمایشی باز کنه. اون رو ببند و ادامه بده. اگه ویندوز `python` رو نمی‌شناسه، در همهٔ دستورها به‌جاش `py` بنویس.
+The second command should open a Tk test window. Close it before continuing. If Windows doesn’t recognize `python`, try `py` in each command.
 
-#### اعلان نمیاد
+#### Notifications don’t appear
 
-- در «تنظیمات» روی «تست نوتیف» بزن.
-- در تنظیمات ویندوز بخش **System → Notifications** رو بررسی کن و **Do Not Disturb** یا **Focus Assist** رو موقتاً خاموش کن.
-- اگه پوشهٔ برنامه رو جابه‌جا کردی، «نوتیف با ورود به سیستم» رو یک بار خاموش و روشن کن.
-- برای بررسی بیشتر، فایل `notify.log` رو در پوشهٔ داده‌ها ببین.
+- In **Settings**, select **Test notification (تست نوتیف)**.
+- Check **Windows Settings → System → Notifications**. Temporarily turn off **Do Not Disturb** or **Focus Assist**.
+- If you moved the app, turn sign-in reminders off and back on to update the launch path.
+- Check `notify.log` in the data directory for diagnostic details.
 
----
+## Developer guide
 
-<a id="development"></a>
+Vocab Trainer uses Python and Tkinter for the desktop interface and SQLite for local storage. It needs no separate database service or application server.
 
-## راهنمای توسعه‌دهندگان
+### Set up a development environment
 
-Vocab Trainer یک برنامهٔ دسکتاپ پایتونه. رابط کاربری با Tkinter ساخته شده و داده‌ها در SQLite روی دستگاه کاربر ذخیره می‌شن. برای اجرای برنامه به سرور یا راه‌اندازی جداگانهٔ دیتابیس نیاز نداری.
-
-### راه‌اندازی محیط توسعه
-
-در ویندوز، از پوشهٔ اصلی پروژه در Command Prompt دستورهای زیر رو اجرا کن. اگه پایتون با دستور `py` در دسترسه، برای ساخت محیط مجازی از `py -m venv .venv` استفاده کن.
+Open Command Prompt in the repository root and run the following commands. If your Python launcher is `py`, use `py -m venv .venv` for the first command.
 
 ```bat
 python -m venv .venv
@@ -160,55 +152,54 @@ set "VOCAB_DATA_DIR=%TEMP%\VocabTrainer-dev"
 python main.py
 ```
 
-متغیر `VOCAB_DATA_DIR` مسیر داده‌ها رو برای همین پنجرهٔ ترمینال و برنامه‌هایی که از اون اجرا می‌شن تغییر می‌ده. با این تنظیم می‌تونی بدون تغییر لغت‌های شخصی، ثبت پاسخ و بازیابی پشتیبان رو امتحان کنی. اجرای دوباره با همین مسیر، داده‌های آزمایشی قبلی رو می‌خونه.
+`VOCAB_DATA_DIR` overrides the default data directory for this terminal and the processes it launches. This lets you test reviews and backup restoration without changing your personal library. Reusing the same directory reloads the previous development data.
 
-### برنامه چطور کار می‌کنه؟
+### How a review works
 
-۱. **راه‌اندازی** — تابع `run()` در [main.py](main.py) آرگومان‌های خط فرمان رو بررسی می‌کنه. در اجرای عادی، کلاس `App` از [gui.py](vocab_trainer/gui.py) ساخته می‌شه و `mainloop()` پردازش رویدادهای Tk رو شروع می‌کنه. موقع ساخت پنجره، برنامه `Store` رو باز می‌کنه و پشتیبان روزانه رو بررسی می‌کنه.
+1. **Startup.** The `run()` function in [main.py](main.py) dispatches command-line options. With no options, it creates `App` from [gui.py](vocab_trainer/gui.py) and starts Tk’s event loop with `mainloop()`. During initialization, the app opens a `Store` and checks whether a daily backup is due.
+2. **Card selection.** In [learning.py](vocab_trainer/learning.py), `due_words()` selects words whose `next_review` date is today or earlier. The `session()` function builds a quiz using the selected mode and filters.
+3. **Scheduling.** [review_ui.py](vocab_trainer/review_ui.py) evaluates the answer. During a review, `schedule()` calculates the next interval from the rating, difficulty, and previous interval. For example, a **Good** rating at difficulty 5 doubles a four-day interval to eight days. **Again** schedules the next review for tomorrow.
+4. **Persistence.** The `Store.record()` method in [storage.py](vocab_trainer/storage.py) saves the answer history and statistics in one transaction. Practice sessions skip the update to the word’s schedule.
 
-۲. **انتخاب کارت‌ها** — در [learning.py](vocab_trainer/learning.py)، تابع `due_words()` لغت‌هایی رو انتخاب می‌کنه که `next_review` اون‌ها امروز یا قبل از امروزه. تابع `session()` با توجه به نوع سؤال و فیلترهای انتخابی، جلسه رو می‌سازه.
+### Where to make changes
 
-۳. **محاسبهٔ مرور بعدی** — [review_ui.py](vocab_trainer/review_ui.py) پاسخ رو ارزیابی می‌کنه. در حالت مرور، `schedule()` با استفاده از امتیاز پاسخ، سختی لغت و فاصلهٔ قبلی، مقادیر جدید رو برمی‌گردونه. مثلاً برای لغتی با سختی ۵ و فاصلهٔ ۴ روز، جواب «خوب» فاصله رو به ۸ روز می‌رسونه. جواب «دوباره» مرور بعدی رو برای فردا می‌ذاره.
-
-۴. **ثبت نتیجه** — متد `Store.record()` در [storage.py](vocab_trainer/storage.py) نتیجه و آمار رو در یک تراکنش ثبت می‌کنه. در حالت تمرین، زمان‌بندی لغت تغییر نمی‌کنه.
-
-### برای هر تغییر از کجا شروع کنم؟
-
-| بخش | فایل‌ها و مسئولیت‌ها |
+| Area | Source files and responsibilities |
 | --- | --- |
-| پنجره و صفحه‌ها | [gui.py](vocab_trainer/gui.py) کلاس `App` رو از ترکیب `tk.Tk`، `ReviewPages` و `LibraryPages` می‌سازه. |
-| مدیریت لغت و واژه‌نامه | [library_ui.py](vocab_trainer/library_ui.py) فرم‌ها و جستجوی پس‌زمینه رو مدیریت می‌کنه. [dictionary.py](vocab_trainer/dictionary.py) پیشنهادها و نتایج سرویس‌های آنلاین رو آماده می‌کنه. |
-| آزمون و زمان‌بندی | [review_ui.py](vocab_trainer/review_ui.py) نمایش سؤال و دریافت پاسخ رو انجام می‌ده. منطق ساخت سؤال و محاسبهٔ فاصله در [learning.py](vocab_trainer/learning.py) مستقل از Tkinter اجرا می‌شه. |
-| داده‌ها | [paths.py](vocab_trainer/paths.py) مسیر داده‌ها و فایل‌های همراه برنامه رو تعیین می‌کنه. [storage.py](vocab_trainer/storage.py) مسئول SQLite، انتقال از JSON، تاریخچه، کش واژه‌نامه و پشتیبان‌هاست. |
-| یکپارچگی با ویندوز | [autostart.py](vocab_trainer/autostart.py) اجرای خودکار، [notifier.py](vocab_trainer/notifier.py) اعلان‌ها و [shortcut.py](vocab_trainer/shortcut.py) میانبرها رو مدیریت می‌کنن. |
+| Desktop interface | [gui.py](vocab_trainer/gui.py) combines `tk.Tk`, `ReviewPages`, and `LibraryPages` in the `App` class. |
+| Word library and dictionary | [library_ui.py](vocab_trainer/library_ui.py) handles forms and background lookups. [dictionary.py](vocab_trainer/dictionary.py) provides suggestions and processes online results. |
+| Quizzes and scheduling | [review_ui.py](vocab_trainer/review_ui.py) presents questions and handles answers. [learning.py](vocab_trainer/learning.py) builds questions and calculates intervals independently of Tkinter. |
+| Data and resources | [paths.py](vocab_trainer/paths.py) resolves data and asset locations. [storage.py](vocab_trainer/storage.py) manages SQLite, JSON migration, history, dictionary caching, and backups. |
+| Windows integration | [autostart.py](vocab_trainer/autostart.py) manages sign-in startup, [notifier.py](vocab_trainer/notifier.py) sends reminders, and [shortcut.py](vocab_trainer/shortcut.py) manages shortcuts. |
 
-### اجرای اعلان‌ها از خط فرمان
+### Run reminders from the command line
 
-| دستور | نتیجه |
+| Command | Behavior |
 | --- | --- |
-| `python main.py --notify-test` | یک اعلان آزمایشی می‌فرسته و نتیجه رو در ترمینال چاپ می‌کنه. |
-| `python main.py --notify --delay` | بعد از مکث اولیه، لغت‌های سررسیدشده رو بررسی می‌کنه و ممکنه پنجرهٔ مرور رو باز کنه. |
-| `python main.py --install` | یادآوری موقع ورود به سیستم رو فعال می‌کنه. |
-| `python main.py --uninstall` | فقط یادآوری ورود به سیستم رو غیرفعال می‌کنه. |
+| `python main.py --notify-test` | Sends a test notification and prints the result. |
+| `python main.py --notify --delay` | Waits briefly, checks for due words, and may open the review window. |
+| `python main.py --install` | Enables sign-in reminders. |
+| `python main.py --uninstall` | Disables sign-in reminders. The app stays installed. |
 
-### اجرای تست‌ها
+### Run the tests
+
+From the repository root, run the following command.
 
 ```bat
 python -m unittest discover -s tests -v
 ```
 
-تست‌های منطق برنامه در [test_core.py](tests/test_core.py) و تست‌های رابط کاربری در [test_gui.py](tests/test_gui.py) هستن. تست‌های رابط کاربری از داده‌های موقت استفاده می‌کنن. اگه Tk نتونه پنجره بسازه، این تست‌ها با وضعیت `skipped` گزارش می‌شن.
+[test_core.py](tests/test_core.py) covers application logic. [test_gui.py](tests/test_gui.py) exercises Tk widgets using temporary data. GUI tests may be reported as `skipped` if Tk cannot create a window.
 
-### ساخت و توزیع نسخهٔ ویندوز
+### Build the Windows app
 
-**فایل اجرایی همراه کد مخزن نیست.** برای ساختش، در همون محیط مجازی از پوشهٔ اصلی پروژه این دستور رو اجرا کن.
+The executable is a build output. To create it, run the following command from the repository root with the virtual environment active.
 
 ```bat
 scripts\build_exe.bat
 ```
 
-[اسکریپت ساخت](scripts/build_exe.bat) ابتدا PyInstaller و winotify رو نصب یا به‌روز می‌کنه. بعد PyInstaller در حالت `--onedir` مفسر پایتون، کتابخانه‌ها و فایل‌های `assets` رو کنار برنامه بسته‌بندی می‌کنه.
+The [build script](scripts/build_exe.bat) installs or upgrades PyInstaller and `winotify`. PyInstaller uses `--onedir` to bundle the Python interpreter, libraries, and `assets` alongside the executable.
 
-- برای بررسی خروجی، `dist\VocabTrainer\VocabTrainer.exe` رو اجرا کن و فایل‌های کنارش رو نگه دار.
-- برای توزیع، فایل کامل `VocabTrainer.zip` رو از پوشهٔ اصلی پروژه بردار. این فایل شامل پوشهٔ برنامه و راهنماست.
-- مسیر `dist/` و فایل ZIP در [.gitignore](.gitignore) هستن و با کامیت کد وارد مخزن نمی‌شن.
+- **Test locally** by running `dist\VocabTrainer\VocabTrainer.exe`. Keep the supporting files in the same folder.
+- **Distribute** the complete `VocabTrainer.zip` from the repository root. It contains the app folder and this README.
+- **Version control** excludes `dist/` and `VocabTrainer.zip` through [.gitignore](.gitignore). Pushing the source code does not publish a Windows package.
