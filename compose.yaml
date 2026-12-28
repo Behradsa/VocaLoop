@@ -3,9 +3,9 @@ services:
     build: .
     init: true
     ports:
-      - "127.0.0.1:${VOCAB_PORT:-8765}:8765"
+      - "127.0.0.1:${VOCAB_PORT:-8004}:8004"
     environment:
-      VOCAB_PORT: "${VOCAB_PORT:-8765}"
+      VOCAB_PORT: "${VOCAB_PORT:-8004}"
       TZ: "${TZ:-Asia/Tehran}"
     volumes:
       - vocab-data:/data
