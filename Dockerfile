@@ -11,5 +11,5 @@ COPY vocab_trainer/ ./vocab_trainer/
 COPY web/ ./web/
 
 USER 10001:10001
-EXPOSE 8765
+EXPOSE 8004
 CMD ["python", "main.py", "--container"]
